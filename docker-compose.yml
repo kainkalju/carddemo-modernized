@@ -18,6 +18,28 @@ services:
       redis:
         condition: service_healthy
 
+  # Replaces k8s/cronjobs.yaml for local / Docker Compose deployments.
+  # Runs all 4 BullMQ workers + node-cron scheduler in one container.
+  # Schedule: 02:00 posting → 03:00 interest → 04:00 statements | Sun 01:00 auth-purge
+  batch-worker:
+    build: .
+    command: ["node", "dist/batch/scheduler.js"]
+    environment:
+      NODE_ENV: production
+      DB_HOST: postgres
+      DB_NAME: carddemo
+      DB_USER: carddemo
+      DB_PASSWORD: carddemo
+      REDIS_HOST: redis
+      JWT_SECRET: dev-secret-change-in-production
+      ENCRYPTION_KEY: "0000000000000000000000000000000000000000000000000000000000000000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
   postgres:
     image: postgres:16-alpine
     environment:

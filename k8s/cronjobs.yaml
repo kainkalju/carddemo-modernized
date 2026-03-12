@@ -1,6 +1,11 @@
+# ── Kubernetes CronJobs (k8s deployments only) ────────────────────────────────
+# For Docker Compose deployments use the `batch-worker` service in docker-compose.yml
+# which runs src/batch/scheduler.ts (node-cron + BullMQ workers in one container).
+#
 # Replaces JCL batch scheduler
-# Equivalent to: POSTTRAN, INTCALC, CREASTMT JCL jobs
+# Equivalent to: POSTTRAN, INTCALC, CREASTMT, CBPAUP0J JCL jobs
 # Run order: transaction-posting → interest-calculation → statement-generation
+# ─────────────────────────────────────────────────────────────────────────────
 
 ---
 # POSTTRAN JCL - Post daily transactions at 2 AM
