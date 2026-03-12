@@ -1,0 +1,13 @@
+# Local development overrides — applied automatically by Docker Compose
+# when running `docker compose up` in the project root.
+#
+# This file is NOT used in production or CI.
+# It enables hot-reload via ts-node-dev by mounting the source tree.
+services:
+  api:
+    environment:
+      NODE_ENV: development
+    command: npm run dev
+    volumes:
+      - ./src:/app/src
+      - ./tsconfig.json:/app/tsconfig.json

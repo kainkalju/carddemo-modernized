@@ -1,0 +1,167 @@
+openapi: 3.0.3
+info:
+  title: CardDemo Modernized API
+  description: |
+    TypeScript/Node.js rewrite of the AWS CardDemo mainframe credit card system.
+    Replaces CICS/VSAM/COBOL with Express/PostgreSQL/TypeScript.
+    All card numbers are stored as SHA-256 hashes (PCI-DSS compliant).
+  version: 1.0.0
+  contact:
+    name: CardDemo Team
+
+servers:
+  - url: http://localhost:3000
+    description: Local development (docker-compose)
+
+security:
+  - BearerAuth: []
+
+tags:
+  - name: Auth
+    description: Authentication — replaces COSGN00C / CICS CC00
+  - name: Users
+    description: User management — replaces COUSR00C-03C / CU00-CU03
+  - name: Accounts
+    description: Account view & update — replaces COACTVWC/COACTUPC / CAVW-CAUP
+  - name: Cards
+    description: Card view & update — replaces COCRDLIC/COCRDSLC/COCRDUPC / CCLI-CCUP
+  - name: Transactions
+    description: Transaction list & post — replaces COTRN00-02C / CT00-CT02
+  - name: Authorizations
+    description: Authorization review & fraud — replaces COPAUS0C-2C / CPVS-CPVD (admin only)
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  responses:
+    Unauthorized:
+      description: Missing or invalid Bearer token
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: Authenticated user lacks required role
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:   { type: string, example: NOT_FOUND }
+        message: { type: string }
+
+    Pagination:
+      type: object
+      properties:
+        total:  { type: integer }
+        limit:  { type: integer }
+        offset: { type: integer }
+
+    LoginRequest:
+      type: object
+      required: [userId, password]
+      properties:
+        userId:   { type: string, example: ADMIN001, maxLength: 8 }
+        password: { type: string, example: PASSWORD }
+
+    LoginResponse:
+      type: object
+      properties:
+        token: { type: string, description: JWT Bearer token }
+        user:
+          type: object
+          properties:
+            userId:    { type: string }
+            firstName: { type: string }
+            lastName:  { type: string }
+            userType:  { type: string, enum: [A, U] }
+
+    User:
+      type: object
+      properties:
+        userId:    { type: string, maxLength: 8 }
+        firstName: { type: string, maxLength: 20 }
+        lastName:  { type: string, maxLength: 20 }
+        userType:  { type: string, enum: [A, U], description: "A=Admin, U=User" }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    Account:
+      type: object
+      properties:
+        accountId:       { type: string, description: "11-digit account ID" }
+        activeStatus:    { type: string, enum: [A, C], description: "A=Active, C=Closed" }
+        currentBalance:  { type: string, description: "Current balance (Decimal)" }
+        creditLimit:     { type: string }
+        cashCreditLimit: { type: string }
+        openDate:        { type: string, format: date }
+        expiryDate:      { type: string, format: date }
+        groupId:         { type: string }
+        updatedAt:       { type: string, format: date-time }
+
+    Card:
+      type: object
+      properties:
+        cardNumLast4: { type: string, maxLength: 4, description: "Last 4 digits only (PCI)" }
+        cardNumHash:  { type: string, description: "SHA-256 hash — use as URL key" }
+        accountId:    { type: string }
+        embossedName: { type: string }
+        expiryDate:   { type: string, format: date }
+        activeStatus: { type: string, enum: [A, I], description: "A=Active, I=Inactive" }
+
+    Transaction:
+      type: object
+      properties:
+        transactionId:  { type: string }
+        typeCode:       { type: string, description: "01=Purchase 02=Payment 07=Interest" }
+        categoryCode:   { type: integer }
+        amount:         { type: string, description: "Decimal amount" }
+        merchantName:   { type: string }
+        merchantCity:   { type: string }
+        merchantState:  { type: string }
+        cardNumHash:    { type: string }
+        accountId:      { type: string }
+        status:         { type: string, enum: [PENDING, POSTED, REJECTED] }
+        origTs:         { type: string, format: date-time }
+
+    AuthorizationSummary:
+      type: object
+      properties:
+        account_id:         { type: string }
+        approved_auth_cnt:  { type: integer }
+        declined_auth_cnt:  { type: integer }
+        approved_auth_amt:  { type: string }
+        declined_auth_amt:  { type: string }
+        credit_balance:     { type: string }
+        updated_at:         { type: string, format: date-time }
+
+    AuthorizationDetail:
+      type: object
+      properties:
+        id:               { type: integer }
+        account_id:       { type: string }
+        auth_date:        { type: string }
+        auth_time:        { type: string }
+        transaction_amt:  { type: string }
+        approved_amt:     { type: string }
+        auth_resp_code:   { type: string, enum: ['00', '05'] }
+        auth_resp_reason: { type: string, enum: [I, A, C, F, M, ''] }
+        match_status:     { type: string, enum: [P, D, E, M] }
+        auth_fraud:       { type: string, enum: [F, R] }
+        merchant_name:    { type: string }
+        transaction_id:   { type: string }
+        created_at:       { type: string, format: date-time }

@@ -1,0 +1,149 @@
+/* ============================================================
+   IBM 3270 Green Phosphor Terminal Emulation
+   80 columns × 24 lines — faithful CardDemo CICS reproduction
+   ============================================================ */
+
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;700&display=swap');
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: #0a0a0a;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+  font-family: 'IBM Plex Mono', 'Courier New', Courier, monospace;
+  overflow: hidden;
+}
+
+#outer {
+  position: relative;
+  /* slight CRT curvature illusion via border-radius + box-shadow */
+  border-radius: 8px;
+  box-shadow:
+    0 0 0 2px #1a1a1a,
+    0 0 0 4px #333,
+    0 0 40px rgba(0, 255, 65, 0.15),
+    0 0 80px rgba(0, 255, 65, 0.05);
+}
+
+/* Scanline overlay for authenticity */
+#scanlines {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 2px,
+    rgba(0,0,0,0.08) 2px,
+    rgba(0,0,0,0.08) 4px
+  );
+  pointer-events: none;
+  border-radius: 8px;
+  z-index: 10;
+}
+
+#terminal {
+  position: relative;
+  background: #000;
+  color: #00FF41;
+  font-size: 16px;
+  line-height: 20px;
+  letter-spacing: 0;
+  /* width/height set dynamically by JS after char measurement */
+  width: 80ch;
+  height: calc(24 * 20px);
+  overflow: hidden;
+  border-radius: 6px;
+  padding: 0;
+  cursor: default;
+  /* Phosphor glow on text */
+  text-shadow: 0 0 4px rgba(0, 255, 65, 0.6);
+}
+
+#screen {
+  position: absolute;
+  top: 0; left: 0;
+  width: 100%; height: 100%;
+  user-select: none;
+}
+
+/* All positioned text spans */
+#screen span {
+  position: absolute;
+  white-space: pre;
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  /* default color inherited from #terminal */
+}
+
+/* ── Colour palette (BMS ATTRB colours) ── */
+.green     { color: #00FF41; text-shadow: 0 0 6px rgba(0,255,65,0.7); }
+.yellow    { color: #FFD700; text-shadow: 0 0 6px rgba(255,215,0,0.6); }
+.red       { color: #FF3B3B; text-shadow: 0 0 6px rgba(255,59,59,0.6); }
+.blue      { color: #4FC3F7; text-shadow: 0 0 4px rgba(79,195,247,0.4); }
+.turquoise { color: #00E5CC; text-shadow: 0 0 4px rgba(0,229,204,0.4); }
+.white     { color: #E0E0E0; text-shadow: 0 0 3px rgba(224,224,224,0.3); }
+.dim       { color: #005914; text-shadow: none; }
+.bright    { color: #AAFFAA; text-shadow: 0 0 4px rgba(170,255,170,0.5); }
+.art       { color: #00CC33; text-shadow: 0 0 3px rgba(0,204,51,0.4); }
+
+/* ── Input fields (UNPROT/IC ATTRB) ── */
+#screen input {
+  position: absolute;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid #00FF41;
+  color: #00FF41;
+  font-family: 'IBM Plex Mono', 'Courier New', Courier, monospace;
+  font-size: 16px;
+  line-height: 20px;
+  letter-spacing: 0;
+  outline: none;
+  padding: 0;
+  margin: 0;
+  caret-color: #00FF41;
+  text-shadow: 0 0 4px rgba(0,255,65,0.5);
+  /* override browser autofill styling */
+  -webkit-text-fill-color: #00FF41;
+  z-index: 5;
+}
+
+/* Password fields — hidden like ATTRB=(DRK) */
+#screen input[type="password"] {
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+  text-shadow: none;
+  border-bottom-color: #005914;
+}
+#screen input[type="password"]:focus {
+  border-bottom-color: #00FF41;
+}
+
+/* Read-only display fields */
+#screen input[readonly] {
+  border-bottom-color: #003309;
+  -webkit-text-fill-color: #00CC33;
+  color: #00CC33;
+  cursor: default;
+}
+
+/* Focus ring */
+#screen input:focus {
+  border-bottom-color: #AAFFAA;
+  box-shadow: 0 2px 0 0 rgba(170,255,170,0.3);
+}
+
+/* Blink cursor simulation */
+@keyframes blink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+.cursor-blink {
+  animation: blink 1s step-end infinite;
+}
+
+/* ── Scrollbar (hidden — terminal doesn't scroll) ── */
+::-webkit-scrollbar { display: none; }

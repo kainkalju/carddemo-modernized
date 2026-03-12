@@ -1,0 +1,152 @@
+# Replaces JCL batch scheduler
+# Equivalent to: POSTTRAN, INTCALC, CREASTMT JCL jobs
+# Run order: transaction-posting → interest-calculation → statement-generation
+
+---
+# POSTTRAN JCL - Post daily transactions at 2 AM
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: transaction-posting
+  labels:
+    app: carddemo
+    component: batch
+spec:
+  schedule: "0 2 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 7
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+          - name: batch-worker
+            image: carddemo:latest
+            command: ["node", "dist/batch/submitJob.js", "transaction-posting"]
+            env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: carddemo-secrets
+                  key: database-url
+            - name: REDIS_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: carddemo-config
+                  key: redis-host
+            - name: NODE_ENV
+              value: production
+
+---
+# INTCALC JCL - Interest calculation at 3 AM (after posting completes)
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: interest-calculation
+  labels:
+    app: carddemo
+    component: batch
+spec:
+  schedule: "0 3 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 7
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+          - name: batch-worker
+            image: carddemo:latest
+            command: ["node", "dist/batch/submitJob.js", "interest-calculation"]
+            env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: carddemo-secrets
+                  key: database-url
+            - name: REDIS_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: carddemo-config
+                  key: redis-host
+            - name: NODE_ENV
+              value: production
+
+---
+# CREASTMT JCL - Statement generation at 4 AM (after interest runs)
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: statement-generation
+  labels:
+    app: carddemo
+    component: batch
+spec:
+  schedule: "0 4 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 7
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+          - name: batch-worker
+            image: carddemo:latest
+            command: ["node", "dist/batch/submitJob.js", "statement-generation"]
+            env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: carddemo-secrets
+                  key: database-url
+            - name: REDIS_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: carddemo-config
+                  key: redis-host
+            - name: NODE_ENV
+              value: production
+
+---
+# CBPAUP0J JCL - Authorization purge (weekly, Sunday 1 AM)
+# Replaces CBPAUP0C batch purge of expired authorization records
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: authorization-purge
+  labels:
+    app: carddemo
+    component: batch
+spec:
+  schedule: "0 1 * * 0"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 4
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+          - name: batch-worker
+            image: carddemo:latest
+            command: ["node", "dist/batch/submitJob.js", "authorization-purge", "90"]
+            env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: carddemo-secrets
+                  key: database-url
+            - name: REDIS_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: carddemo-config
+                  key: redis-host
+            - name: NODE_ENV
+              value: production

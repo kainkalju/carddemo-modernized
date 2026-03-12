@@ -1,0 +1,72 @@
+{
+  "name": "carddemo-modernized",
+  "version": "1.0.0",
+  "description": "CardDemo mainframe credit card system rewritten in TypeScript/Node.js",
+  "main": "dist/server.js",
+  "scripts": {
+    "dev": "ts-node-dev --respawn --transpile-only src/server.ts",
+    "build": "tsc",
+    "start": "node dist/server.js",
+    "test": "jest --runInBand",
+    "test:unit": "jest tests/unit --runInBand",
+    "test:integration": "jest --config jest.integration.config.ts --runInBand",
+    "db:migrate": "node -r ts-node/register src/db/migrate.ts",
+    "db:seed": "node -r ts-node/register src/db/seed.ts",
+    "batch:post-transactions": "ts-node src/batch/submitJob.ts transaction-posting",
+    "bench:health": "ts-node load-tests/autocannon/bench-health.ts",
+    "bench:login": "ts-node load-tests/autocannon/bench-login.ts",
+    "bench:account": "ts-node load-tests/autocannon/bench-account-read.ts",
+    "load:auth": "k6 run load-tests/k6/scenarios/auth.js",
+    "load:accounts": "k6 run load-tests/k6/scenarios/account-reads.js",
+    "load:transactions": "k6 run load-tests/k6/scenarios/transaction-post.js",
+    "load:mixed": "k6 run load-tests/k6/scenarios/mixed.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "bullmq": "^5.4.2",
+    "cors": "^2.8.5",
+    "decimal.js": "^10.4.3",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "express-rate-limit": "^8.3.1",
+    "express-validator": "^7.1.0",
+    "helmet": "^7.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "pg": "^8.11.5",
+    "pino": "^9.1.0",
+    "pino-http": "^10.1.0",
+    "swagger-jsdoc": "^6.2.8",
+    "swagger-ui-express": "^5.0.1",
+    "uuid": "^9.0.1"
+  },
+  "devDependencies": {
+    "@types/bcryptjs": "^2.4.6",
+    "@types/cors": "^2.8.17",
+    "@types/express": "^4.17.21",
+    "@types/jest": "^29.5.12",
+    "@types/jsonwebtoken": "^9.0.6",
+    "@types/node": "^20.12.12",
+    "@types/pg": "^8.11.6",
+    "@types/supertest": "^7.2.0",
+    "@types/swagger-jsdoc": "^6.0.4",
+    "@types/swagger-ui-express": "^4.1.8",
+    "@types/uuid": "^9.0.8",
+    "autocannon": "^8.0.0",
+    "jest": "^29.7.0",
+    "supertest": "^7.2.2",
+    "ts-jest": "^29.1.4",
+    "ts-node": "^10.9.2",
+    "ts-node-dev": "^2.0.0",
+    "typescript": "^5.4.5"
+  },
+  "jest": {
+    "preset": "ts-jest",
+    "testEnvironment": "node",
+    "roots": [
+      "<rootDir>/tests/unit"
+    ],
+    "testMatch": [
+      "**/*.test.ts"
+    ]
+  }
+}
