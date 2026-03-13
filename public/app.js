@@ -15,11 +15,19 @@
      CT00 / COTRN00C  → screenTxnList
      CT01 / COTRN01C  → screenTxnView
      CT02 / COTRN02C  → screenTxnAdd
+     CR00 / CORPT00C  → screenTxnReports          (GAP 2)
      CU00 / COUSR00C  → screenUserList
      CU01 / COUSR01C  → screenUserAdd
      CU02 / COUSR02C  → screenUserUpdate
      CU03 / COUSR03C  → screenUserDelete
      CPVS / COPAUS0C  → screenAuthSummary
+     CPVD / COPAUS1C  → screenAuthDetailList      (GAP 3)
+     CPVD / COPAUS1C  → screenAuthDetail          (GAP 3)
+     CPVD / COPAUS2C  → screenAuthFraudConfirm    (GAP 3)
+     CCST / COCUSVWC  → screenCustomerView        (GAP 1)
+     CCSU / COCUSUPC  → screenCustomerUpdate      (GAP 1)
+     CTLI / COTRTLIC  → screenTranTypeList        (GAP 4)
+     CTTU / COTRTUPC  → screenTranTypeAddEdit     (GAP 4)
    ============================================================= */
 
 'use strict';
@@ -248,7 +256,15 @@ function doNavigate(screen, params) {
     'user-add':        screenUserAdd,
     'user-update':     screenUserUpdate,
     'user-delete':     screenUserDelete,
-    'auth-summary':    screenAuthSummary,
+    'auth-summary':       screenAuthSummary,
+    'auth-detail-list':   screenAuthDetailList,
+    'auth-detail':        screenAuthDetail,
+    'auth-fraud-confirm': screenAuthFraudConfirm,
+    'customer-view':      screenCustomerView,
+    'customer-update':    screenCustomerUpdate,
+    'tran-type-list':     screenTranTypeList,
+    'tran-type-add-edit': screenTranTypeAddEdit,
+    'txn-reports':        screenTxnReports,
   };
 
   const fn = map[screen];
@@ -260,10 +276,14 @@ function doNavigate(screen, params) {
 function setupKeyboard() {
   document.addEventListener('keydown', e => {
     if (e.key === 'Enter') { e.preventDefault(); handlers.submit?.(); }
-    if (e.key === 'F3')   { e.preventDefault(); navigateBack(); }
-    if (e.key === 'F7')   { e.preventDefault(); handlers.pageBack?.(); }
-    if (e.key === 'F8')   { e.preventDefault(); handlers.pageFwd?.(); }
-    if (e.key === 'F12')  { e.preventDefault(); handlers.cancel?.(); }
+    if (e.key === 'F3')    { e.preventDefault(); navigateBack(); }
+    if (e.key === 'F4')    { e.preventDefault(); handlers.f4?.(); }
+    if (e.key === 'F5')    { e.preventDefault(); handlers.f5?.(); }
+    if (e.key === 'F6')    { e.preventDefault(); handlers.f6?.(); }
+    if (e.key === 'F7')    { e.preventDefault(); handlers.pageBack?.(); }
+    if (e.key === 'F8')    { e.preventDefault(); handlers.pageFwd?.(); }
+    if (e.key === 'F10')   { e.preventDefault(); handlers.f10?.(); }
+    if (e.key === 'F12')   { e.preventDefault(); handlers.cancel?.(); }
   });
 }
 
@@ -413,7 +433,7 @@ function screenMenu() {
     '06': ['txn-list',       {}],
     '07': ['txn-view',       {}],
     '08': ['txn-add',        {}],
-    '09': ['txn-list',       {}],       // reports → transaction list
+    '09': ['txn-reports',    {}],
     '10': ['txn-add',        { billPayment: true }],
     '11': ['auth-summary',   {}],
     '12': ['admin-menu',     {}],
@@ -442,10 +462,12 @@ function screenAdminMenu() {
   term.write(4, 34, 'Admin Menu', 'yellow');
 
   const opts = [
-    '01.  User List   (Security)',
-    '02.  User Add    (Security)',
-    '03.  User Update (Security)',
-    '04.  User Delete (Security)',
+    '01.  User List         (Security)',
+    '02.  User Add          (Security)',
+    '03.  User Update       (Security)',
+    '04.  User Delete       (Security)',
+    '05.  Tran Type List    (DB2 Module)',
+    '06.  Tran Type Add/Edit(DB2 Module)',
   ];
   opts.forEach((o, i) => term.write(6 + i, 20, o, 'blue'));
 
@@ -455,8 +477,12 @@ function screenAdminMenu() {
 
   handlers.submit = () => {
     const key = val('option').padStart(2, '0');
-    const map = { '01': 'user-list', '02': 'user-add', '03': 'user-update', '04': 'user-delete' };
-    if (!map[key]) { term.error('INVALID OPTION - ENTER 01 THROUGH 04'); return; }
+    const map = {
+      '01': 'user-list',      '02': 'user-add',
+      '03': 'user-update',    '04': 'user-delete',
+      '05': 'tran-type-list', '06': 'tran-type-add-edit',
+    };
+    if (!map[key]) { term.error('INVALID OPTION - ENTER 01 THROUGH 06'); return; }
     navigate(map[key], {});
   };
 }
@@ -492,7 +518,7 @@ function screenAccountView(params) {
   term.write(12, 25, 'Press ENTER to fetch account', 'dim');
   term.sep(13);
 
-  term.fkeys('ENTER=Fetch   F3=Exit   F5=Update');
+  term.fkeys('ENTER=Fetch   F3=Exit   F5=Update   F6=Customer');
 
   const render = (a) => {
     // Status
@@ -520,8 +546,9 @@ function screenAccountView(params) {
     setField(12, 19, fmtDate(a.updatedAt), 'green');
     term.sep(13);
 
-    term.status(`ACCOUNT ${a.accountId} LOADED - F5 TO UPDATE`);
+    term.status(`ACCOUNT ${a.accountId} LOADED - F5=UPDATE  F6=CUSTOMER`);
     handlers.f5 = () => navigate('account-update', { accountId: a.accountId, account: a });
+    handlers.f6 = () => navigate('customer-view',  { accountId: a.accountId });
   };
 
   const load = async () => {
@@ -649,10 +676,16 @@ function screenCardList(params) {
     for (let i = 0; i < ROWS; i++) {
       removeRowSpans(11 + i);
       if (i < cards.length) {
-        const c  = cards[i];
-        const ln = 11 + i;
-        term.write(ln, 2,  '_', 'green');         // selection field placeholder
-        term.input(ln, 2, 1, `sel-${i}`, { upper: true });
+        const c   = cards[i];
+        const ln  = 11 + i;
+        const idx = i;
+        const sel = term.input(ln, 2, 1, `sel-${i}`, { upper: true });
+        // Navigate immediately on 'S' — no Enter required
+        sel.addEventListener('input', () => {
+          if (sel.value.toUpperCase() === 'S' && rowData[idx]) {
+            navigate('card-view', { cardHash: rowData[idx].cardNumHash });
+          }
+        });
         term.write(ln, 7,  c.accountId.padEnd(11), 'blue');
         term.write(ln, 20, `**** **** **** ${c.cardNumLast4}`, 'blue');
         term.write(ln, 35, (c.embossedName || '').padEnd(18).slice(0, 18), 'blue');
@@ -661,6 +694,7 @@ function screenCardList(params) {
           c.activeStatus === 'A' ? 'green' : 'red');
       }
     }
+    setTimeout(() => { const f = document.getElementById('sel-0'); if (f) f.focus(); }, 80);
   };
 
   const load = async () => {
@@ -848,9 +882,16 @@ function screenTxnList(params) {
     for (let i = 0; i < ROWS; i++) {
       removeRowSpans(9 + i);
       if (i < txns.length) {
-        const t  = txns[i];
-        const ln = 9 + i;
-        term.input(ln, 2, 1, `tsel-${i}`, { upper: true });
+        const t   = txns[i];
+        const ln  = 9 + i;
+        const idx = i;   // capture for closure
+        const sel = term.input(ln, 2, 1, `tsel-${i}`, { upper: true });
+        // Navigate immediately on 'S' — no Enter required (mirrors CICS selection)
+        sel.addEventListener('input', () => {
+          if (sel.value.toUpperCase() === 'S' && rowData[idx]) {
+            navigate('txn-view', { txnId: rowData[idx].transactionId, accountId: lastAcctId });
+          }
+        });
         term.write(ln, 7,  (t.transactionId || '').padEnd(16), 'blue');
         term.write(ln, 24, fmtDate(t.origTs || t.createdAt), 'blue');
         term.write(ln, 35, (t.typeCode || '').padEnd(4), 'blue');
@@ -860,6 +901,8 @@ function screenTxnList(params) {
           amt < 0 ? 'red' : 'green');
       }
     }
+    // Focus first selection cell so the user can Tab through rows immediately
+    setTimeout(() => { const f = document.getElementById('tsel-0'); if (f) f.focus(); }, 80);
   };
 
   const load = async () => {
@@ -1143,9 +1186,16 @@ function screenUserList(params) {
     for (let i = 0; i < ROWS; i++) {
       removeRowSpans(9 + i);
       if (i < users.length) {
-        const u  = users[i];
-        const ln = 9 + i;
-        term.input(ln, 2, 1, `usel-${i}`, { upper: true });
+        const u   = users[i];
+        const ln  = 9 + i;
+        const idx = i;
+        const sel = term.input(ln, 2, 1, `usel-${i}`, { upper: true });
+        // Navigate immediately on 'S' (edit) or 'D' (delete) — no Enter required
+        sel.addEventListener('input', () => {
+          const v = sel.value.toUpperCase();
+          if (v === 'S' && rowData[idx]) navigate('user-update', { userId: rowData[idx].userId, user: rowData[idx] });
+          if (v === 'D' && rowData[idx]) navigate('user-delete', { userId: rowData[idx].userId, user: rowData[idx] });
+        });
         term.write(ln, 7,  (u.userId    || '').padEnd(8),  'blue');
         term.write(ln, 17, (u.firstName || '').padEnd(18).slice(0, 18), 'blue');
         term.write(ln, 37, (u.lastName  || '').padEnd(18).slice(0, 18), 'blue');
@@ -1153,6 +1203,7 @@ function screenUserList(params) {
         term.write(ln, 63, fmtDate(u.createdAt), 'dim');
       }
     }
+    setTimeout(() => { const f = document.getElementById('usel-0'); if (f) f.focus(); }, 80);
   };
 
   const load = async () => {
@@ -1420,6 +1471,563 @@ function screenAuthSummary(params) {
 
   handlers.submit = load;
   if (params.accountId) setTimeout(load, 50);
+}
+
+/* ── 25. CPVD — Auth Detail List (COPAUS1C) ──────────────── */
+function screenAuthDetailList(params) {
+  if (!token) { doNavigate('signin', {}); return; }
+
+  renderHeader('CPVD', 'COPAUS1C');
+  term.sep(4);
+  term.write(5, 22, 'Pending Authorization Detail List', 'yellow');
+  term.sep(6);
+
+  const PAGE_SIZE = 8;
+  let page = params.page || 1;
+  const accountId = params.accountId || '';
+  let rows = [];
+
+  // Column headers
+  term.write(7, 2,  'S', 'yellow');
+  term.write(7, 5,  'DATE',     'turquoise');
+  term.write(7, 16, 'TIME',     'turquoise');
+  term.write(7, 23, 'TYPE',     'turquoise');
+  term.write(7, 28, 'AMOUNT',   'turquoise');
+  term.write(7, 40, 'MERCHANT', 'turquoise');
+  term.write(7, 61, 'DECISION', 'turquoise');
+  term.write(7, 70, 'FRAUD',    'turquoise');
+  term.sep(8);
+
+  const loadPage = async () => {
+    for (let i = 0; i < PAGE_SIZE; i++) removeSpansOnLine(9 + i);
+    term.status('LOADING ...');
+    const offset = (page - 1) * PAGE_SIZE;
+    const r = await api.get(`/api/authorizations?accountId=${accountId}&limit=${PAGE_SIZE}&offset=${offset}`);
+    if (!r) return;
+    if (r.status === 403) { term.error('UNAUTHORIZED - ADMIN ACCESS REQUIRED'); term.status(''); return; }
+    if (r.status !== 200) { term.error(`ERROR - CODE ${r.status}`); term.status(''); return; }
+
+    rows = r.data.data || [];
+    const total = r.data.total || 0;
+    const totalPages = Math.ceil(total / PAGE_SIZE) || 1;
+
+    rows.forEach((d, i) => {
+      const ln = 9 + i;
+      term.write(ln, 2,  'S', 'yellow');
+      const dt = d.auth_date || '';
+      const dtFmt = dt.length === 6
+        ? `${dt.slice(0,2)}/${dt.slice(2,4)}/${dt.slice(4,6)}`
+        : dt.slice(0,10);
+      term.write(ln, 5,  dtFmt,                                 'green');
+      term.write(ln, 16, (d.auth_time || '').slice(0,8),        'green');
+      term.write(ln, 23, d.auth_type || '',                     'green');
+      term.write(ln, 28, fmtMoney(d.transaction_amt),           'green');
+      term.write(ln, 40, (d.merchant_name || '').slice(0,19),   'green');
+      const dec  = d.auth_resp_code === '00' ? 'APPROVED' : 'DECLINED';
+      term.write(ln, 61, dec, d.auth_resp_code === '00' ? 'green' : 'red');
+      const fraud = d.auth_fraud === 'F' ? 'FRAUD' : '';
+      if (fraud) term.write(ln, 70, fraud, 'red');
+    });
+
+    term.write(18, 2, `Page ${page} of ${totalPages}  Total: ${total}`, 'dim');
+    term.status(`F7=Prev  F8=Next  S=Select`);
+
+    handlers.pageBack = () => { if (page > 1) { page--; loadPage(); } };
+    handlers.pageFwd  = () => { if (page < totalPages) { page++; loadPage(); } };
+  };
+
+  term.sep(17);
+  term.write(19, 2, 'Enter row number (1-8) to view detail :', 'turquoise');
+  term.input(19, 42, 1, 'row-sel', { autofocus: true });
+  term.fkeys('ENTER=Select   F3=Back   F7=Prev   F8=Next');
+
+  handlers.submit = () => {
+    const idx = parseInt(val('row-sel'), 10) - 1;
+    if (isNaN(idx) || idx < 0 || idx >= rows.length) {
+      term.error('ENTER ROW NUMBER 1-' + rows.length); return;
+    }
+    navigate('auth-detail', { id: rows[idx].id, accountId });
+  };
+
+  loadPage();
+}
+
+/* ── 26. CPVD — Auth Detail (COPAUS1C single record) ─────── */
+function screenAuthDetail(params) {
+  if (!token) { doNavigate('signin', {}); return; }
+
+  renderHeader('CPVD', 'COPAUS1C');
+  term.sep(4);
+  term.write(5, 28, 'Authorization Detail', 'yellow');
+  term.sep(6);
+
+  // Labels
+  term.write(7,  2,  'Auth ID        :', 'turquoise');
+  term.write(8,  2,  'Auth Date/Time :', 'turquoise');
+  term.write(9,  2,  'Auth Type      :', 'turquoise');
+  term.write(10, 2,  'Transaction Amt:', 'turquoise');
+  term.write(11, 2,  'Approved Amt   :', 'turquoise');
+  term.write(12, 2,  'Response Code  :', 'turquoise');
+  term.write(13, 2,  'Response Reason:', 'turquoise');
+  term.write(14, 2,  'Transaction ID :', 'turquoise');
+
+  term.write(7,  42, 'Merchant Name  :', 'turquoise');
+  term.write(8,  42, 'Merchant City  :', 'turquoise');
+  term.write(9,  42, 'Merchant State :', 'turquoise');
+  term.write(10, 42, 'Match Status   :', 'turquoise');
+  term.write(11, 42, 'Fraud Flag     :', 'turquoise');
+  term.write(12, 42, 'Fraud Date     :', 'turquoise');
+
+  term.sep(15);
+  term.fkeys('F3=Back   F5=Mark Fraud');
+
+  const load = async () => {
+    const r = await api.get(`/api/authorizations/${params.id}`);
+    if (!r) return;
+    if (r.status === 404) { term.error('RECORD NOT FOUND'); return; }
+    if (r.status !== 200) { term.error(`ERROR - CODE ${r.status}`); return; }
+
+    const d = r.data;
+    const dt = d.auth_date || '';
+    const dtFmt = dt.length === 6 ? `${dt.slice(0,2)}/${dt.slice(2,4)}/${dt.slice(4,6)}` : dt.slice(0,10);
+    const tmFmt = (d.auth_time || '').slice(0,8);
+
+    setField(7,  19, d.auth_id_code || '',                                         'green');
+    setField(8,  19, `${dtFmt}  ${tmFmt}`,                                         'green');
+    setField(9,  19, d.auth_type || '',                                             'green');
+    setField(10, 19, fmtMoney(d.transaction_amt),                                  'green');
+    setField(11, 19, fmtMoney(d.approved_amt),                                     'green');
+    const dec = d.auth_resp_code === '00' ? 'APPROVED (00)' : `DECLINED (${d.auth_resp_code || '??'})`;
+    setField(12, 19, dec, d.auth_resp_code === '00' ? 'green' : 'red');
+    const reasons = { I:'INSUFFICIENT FUNDS', A:'CARD NOT ACTIVE', C:'ACCOUNT CLOSED', F:'FRAUD', M:'MERCHANT FRAUD' };
+    setField(13, 19, reasons[d.auth_resp_reason] || d.auth_resp_reason || 'N/A',   'yellow');
+    setField(14, 19, d.transaction_id || '',                                        'green');
+
+    setField(7,  59, (d.merchant_name  || '').slice(0,20),                         'green');
+    setField(8,  59, (d.merchant_city  || '').slice(0,20),                         'green');
+    setField(9,  59, (d.merchant_state || '').slice(0,2),                          'green');
+    setField(10, 59, d.match_status || '',                                          'green');
+    const isFraud = d.auth_fraud === 'F';
+    setField(11, 59, isFraud ? 'FRAUD' : 'CLEAN', isFraud ? 'red' : 'green');
+    setField(12, 59, d.fraud_report_date || '',                                     isFraud ? 'red' : 'green');
+
+    const fLabel = isFraud ? 'F5=Unmark Fraud' : 'F5=Mark Fraud';
+    term.fkeys(`F3=Back   ${fLabel}`);
+    term.status('RECORD LOADED');
+
+    handlers.f5 = () => navigate('auth-fraud-confirm', {
+      id: params.id,
+      fraud: !isFraud,
+      accountId: params.accountId,
+      transactionId: d.transaction_id,
+    });
+  };
+
+  load();
+}
+
+/* ── 27. CPVD — Auth Fraud Confirm (COPAUS2C) ────────────── */
+function screenAuthFraudConfirm(params) {
+  if (!token) { doNavigate('signin', {}); return; }
+
+  renderHeader('CPVD', 'COPAUS2C');
+  term.sep(4);
+  term.write(5, 26, 'Authorization Fraud Confirmation', 'yellow');
+  term.sep(6);
+
+  const action = params.fraud ? 'MARK AS FRAUD' : 'CLEAR FRAUD FLAG';
+  term.write(9,  12, `Transaction ID : ${params.transactionId || params.id}`, 'green');
+  term.write(11, 12, `Action         : ${action}`, params.fraud ? 'red' : 'green');
+  term.write(13, 12, '*** WARNING: This action will be permanently recorded ***', params.fraud ? 'red' : 'yellow');
+
+  term.write(16, 12, 'Confirm (Y/N) :', 'turquoise');
+  term.input(16, 28, 1, 'confirm', { autofocus: true, upper: true });
+  term.fkeys('ENTER=Confirm   F3=Cancel');
+
+  handlers.submit = async () => {
+    const c = val('confirm');
+    if (c !== 'Y' && c !== 'N') { term.error('ENTER Y OR N'); return; }
+    if (c === 'N') { navigateBack(); return; }
+
+    term.status('UPDATING ...');
+    const r = await api.put(`/api/authorizations/${params.id}/fraud`, { fraud: params.fraud });
+    if (!r) return;
+    if (r.status === 200) {
+      term.status('FRAUD FLAG UPDATED SUCCESSFULLY');
+      term.error('');
+      setTimeout(() => navigate('auth-detail-list', { accountId: params.accountId }), 1200);
+    } else {
+      term.error(`ERROR - CODE ${r.status}`);
+      term.status('');
+    }
+  };
+}
+
+/* ── 28. CCST — Customer View (COCUSVWC) ─────────────────── */
+function screenCustomerView(params) {
+  if (!token) { doNavigate('signin', {}); return; }
+
+  renderHeader('CCST', 'COCUSVWC');
+  term.sep(4);
+
+  term.write(5, 2,  'Account ID    :', 'turquoise');
+  term.input(5, 17, 11, 'acct-id', { autofocus: !params.accountId, upper: true, value: params.accountId || '' });
+
+  // Labels — left
+  term.write(7,  2, 'Customer ID   :', 'turquoise');
+  term.write(8,  2, 'First Name    :', 'turquoise');
+  term.write(9,  2, 'Middle Name   :', 'turquoise');
+  term.write(10, 2, 'Last Name     :', 'turquoise');
+  term.write(11, 2, 'Date of Birth :', 'turquoise');
+  term.write(12, 2, 'FICO Score    :', 'turquoise');
+  term.write(13, 2, 'Phone 1       :', 'turquoise');
+  term.write(14, 2, 'Phone 2       :', 'turquoise');
+
+  // Labels — right (address)
+  term.write(7,  42, 'Address 1     :', 'turquoise');
+  term.write(8,  42, 'Address 2     :', 'turquoise');
+  term.write(9,  42, 'Address 3     :', 'turquoise');
+  term.write(10, 42, 'State         :', 'turquoise');
+  term.write(11, 42, 'Country       :', 'turquoise');
+  term.write(12, 42, 'Zip           :', 'turquoise');
+  term.write(13, 42, 'EFT Account   :', 'turquoise');
+  term.write(14, 42, 'Pri Cardholder:', 'turquoise');
+
+  term.sep(15);
+  term.fkeys('ENTER=Fetch   F3=Back   F5=Update');
+
+  const load = async () => {
+    const id = val('acct-id');
+    if (!id) { term.error('ACCOUNT ID IS REQUIRED'); return; }
+    term.status('FETCHING CUSTOMER DATA ...');
+    const r = await api.get(`/api/customers/by-account/${id}`);
+    if (!r) return;
+    if (r.status === 404) { term.error('NO CUSTOMER FOUND FOR THIS ACCOUNT'); term.status(''); return; }
+    if (r.status !== 200) { term.error(`ERROR - CODE ${r.status}`); term.status(''); return; }
+
+    const c = r.data;
+    setField(7,  17, c.customerId,                    'green');
+    setField(8,  17, c.firstName || '',               'green');
+    setField(9,  17, c.middleName || '',              'green');
+    setField(10, 17, c.lastName || '',                'green');
+    setField(11, 17, c.dateOfBirth || '',             'green');
+    setField(12, 17, c.ficoCreditScore != null ? String(c.ficoCreditScore) : '', 'green');
+    setField(13, 17, c.phoneNum1 || '',               'green');
+    setField(14, 17, c.phoneNum2 || '',               'green');
+
+    setField(7,  57, (c.addrLine1 || '').slice(0,20), 'green');
+    setField(8,  57, (c.addrLine2 || '').slice(0,20), 'green');
+    setField(9,  57, (c.addrLine3 || '').slice(0,20), 'green');
+    setField(10, 57, c.addrStateCode   || '',          'green');
+    setField(11, 57, c.addrCountryCode || '',          'green');
+    setField(12, 57, c.addrZip         || '',          'green');
+    setField(13, 57, c.eftAccountId    || '',          'green');
+    setField(14, 57, c.primaryCardholder || '',        'green');
+
+    term.status(`CUSTOMER ${c.customerId} LOADED - F5=UPDATE`);
+    term.error('');
+    handlers.f5 = () => navigate('customer-update', { customerId: c.customerId, customer: c });
+  };
+
+  handlers.submit = load;
+  if (params.accountId) setTimeout(load, 50);
+}
+
+/* ── 29. CCSU — Customer Update (COCUSUPC) ───────────────── */
+function screenCustomerUpdate(params) {
+  if (!token) { doNavigate('signin', {}); return; }
+
+  renderHeader('CCSU', 'COCUSUPC');
+  term.sep(4);
+
+  const c = params.customer || {};
+  term.write(5, 2, `Customer ID: ${c.customerId || ''}`, 'green');
+  term.sep(6);
+
+  // Left column — name / contact
+  const fldL = (ln, lbl, id, v, len) => {
+    term.write(ln, 2, lbl, 'turquoise');
+    term.input(ln, 18, len, id, { value: v || '' });
+  };
+  fldL(7,  'First Name   :', 'firstName',   c.firstName,   20);
+  fldL(8,  'Middle Name  :', 'middleName',  c.middleName,  20);
+  fldL(9,  'Last Name    :', 'lastName',    c.lastName,    20);
+  fldL(10, 'Phone 1      :', 'phoneNum1',   c.phoneNum1,   15);
+  fldL(11, 'Phone 2      :', 'phoneNum2',   c.phoneNum2,   15);
+  fldL(12, 'FICO Score   :', 'fico',
+    c.ficoCreditScore != null ? String(c.ficoCreditScore) : '', 3);
+
+  // Right column — address
+  const fldR = (ln, lbl, id, v, len) => {
+    term.write(ln, 42, lbl, 'turquoise');
+    term.input(ln, 57, len, id, { value: v || '' });
+  };
+  fldR(7,  'Address 1    :', 'addrLine1',   c.addrLine1,       20);
+  fldR(8,  'Address 2    :', 'addrLine2',   c.addrLine2,       20);
+  fldR(9,  'Address 3    :', 'addrLine3',   c.addrLine3,       20);
+  fldR(10, 'State        :', 'addrState',   c.addrStateCode,    2);
+  fldR(11, 'Country      :', 'addrCountry', c.addrCountryCode,  3);
+  fldR(12, 'Zip          :', 'addrZip',     c.addrZip,         10);
+
+  term.sep(14);
+  term.write(15, 17, 'Confirm changes? (Y/N) :', 'turquoise');
+  term.input(15, 41, 1, 'confirm', { autofocus: true, upper: true });
+  term.fkeys('ENTER=Confirm   F3=Cancel');
+
+  handlers.submit = async () => {
+    const c2 = val('confirm');
+    if (c2 !== 'Y' && c2 !== 'N') { term.error('ENTER Y OR N'); return; }
+    if (c2 === 'N') { navigateBack(); return; }
+
+    const body = {};
+    const pick = (id, key) => { const v = (document.getElementById(id)?.value || '').trim(); if (v !== '') body[key] = v; };
+    pick('firstName',   'firstName');
+    pick('middleName',  'middleName');
+    pick('lastName',    'lastName');
+    pick('phoneNum1',   'phoneNum1');
+    pick('phoneNum2',   'phoneNum2');
+    pick('addrLine1',   'addrLine1');
+    pick('addrLine2',   'addrLine2');
+    pick('addrLine3',   'addrLine3');
+    pick('addrState',   'addrStateCode');
+    pick('addrCountry', 'addrCountryCode');
+    pick('addrZip',     'addrZip');
+    const fico = parseInt(val('fico'), 10);
+    if (!isNaN(fico)) body['ficoCreditScore'] = fico;
+
+    term.status('UPDATING ...');
+    const r = await api.put(`/api/customers/${params.customerId}`, body);
+    if (!r) return;
+    if (r.status === 200) {
+      term.status('CUSTOMER UPDATED SUCCESSFULLY');
+      term.error('');
+      setTimeout(navigateBack, 1200);
+    } else {
+      term.error(`ERROR - CODE ${r.status}`);
+      term.status('');
+    }
+  };
+}
+
+/* ── 30. CTLI — Tran Type List (COTRTLIC) ────────────────── */
+function screenTranTypeList(params) {
+  if (!token || currentUser?.userType !== 'A') {
+    term.error('UNAUTHORIZED - ADMIN ACCESS REQUIRED'); doNavigate('menu', {}); return;
+  }
+
+  renderHeader('CTLI', 'COTRTLIC');
+  term.sep(4);
+  term.write(5, 25, 'Transaction Type List (DB2)', 'yellow');
+  term.sep(6);
+
+  term.write(7, 2, 'S', 'yellow');
+  term.write(7, 5, 'CODE', 'turquoise');
+  term.write(7, 12, 'DESCRIPTION', 'turquoise');
+  term.sep(8);
+
+  let allTypes = [];
+
+  const load = async () => {
+    for (let i = 0; i < 12; i++) removeSpansOnLine(9 + i);
+    const r = await api.get('/api/transaction-types');
+    if (!r || r.status !== 200) { term.error('FAILED TO LOAD TRANSACTION TYPES'); return; }
+
+    allTypes = r.data;
+    allTypes.forEach((t, i) => {
+      const ln = 9 + i;
+      term.write(ln, 2, 'S', 'yellow');
+      term.write(ln, 5, t.typeCode, 'green');
+      term.write(ln, 12, (t.description || '').slice(0, 50), 'green');
+    });
+
+    term.status(`${allTypes.length} TYPE(S) LOADED  S=Edit  D=Delete  F10=Add`);
+  };
+
+  term.sep(22);
+  term.write(23, 2, 'Enter row (1-12) + action (S=Edit, D=Delete) :', 'turquoise');
+  term.input(23, 48, 2, 'row-sel', { autofocus: true });
+  term.write(23, 52, 'Action :', 'turquoise');
+  term.input(23, 61, 1, 'action', { upper: true });
+  term.fkeys('ENTER=Select   F3=Back   F10=Add New');
+
+  handlers.submit = () => {
+    const idx    = parseInt(val('row-sel'), 10) - 1;
+    const action = val('action').toUpperCase();
+    if (isNaN(idx) || idx < 0 || idx >= allTypes.length) {
+      term.error('ENTER A VALID ROW NUMBER'); return;
+    }
+    const t = allTypes[idx];
+    if (action === 'S') {
+      navigate('tran-type-add-edit', { typeCode: t.typeCode, description: t.description, isEdit: true });
+    } else if (action === 'D') {
+      navigate('tran-type-add-edit', { typeCode: t.typeCode, description: t.description, isDelete: true });
+    } else {
+      term.error('ENTER S (EDIT) OR D (DELETE)');
+    }
+  };
+
+  handlers.f10 = () => navigate('tran-type-add-edit', { isEdit: false });
+
+  load();
+}
+
+/* ── 31. CTTU — Tran Type Add/Edit (COTRTUPC) ────────────── */
+function screenTranTypeAddEdit(params) {
+  if (!token || currentUser?.userType !== 'A') {
+    term.error('UNAUTHORIZED - ADMIN ACCESS REQUIRED'); doNavigate('menu', {}); return;
+  }
+
+  const isEdit   = params.isEdit   === true;
+  const isDelete = params.isDelete === true;
+  const title    = isDelete ? 'Delete Transaction Type' : (isEdit ? 'Edit Transaction Type' : 'Add Transaction Type');
+
+  renderHeader('CTTU', 'COTRTUPC');
+  term.sep(4);
+  term.write(5, Math.max(1, Math.floor((80 - title.length) / 2)), title, 'yellow');
+  term.sep(6);
+
+  term.write(9,  12, 'Type Code   (2 chars) :', 'turquoise');
+  term.input(9,  35, 2, 'typeCode', {
+    autofocus: true,
+    upper: true,
+    value: params.typeCode || '',
+    readonly: isEdit || isDelete,
+  });
+
+  term.write(11, 12, 'Description (50 chars):', 'turquoise');
+  term.input(11, 35, 50, 'description', {
+    value: params.description || '',
+    readonly: isDelete,
+  });
+
+  if (isDelete) {
+    term.write(14, 12, '*** WARNING: This will DELETE the transaction type ***', 'red');
+  }
+
+  term.write(17, 17, 'Confirm (Y/N) :', 'turquoise');
+  term.input(17, 32, 1, 'confirm', { upper: true });
+  term.fkeys('ENTER=Confirm   F3=Cancel');
+
+  handlers.submit = async () => {
+    const conf = val('confirm');
+    if (conf !== 'Y' && conf !== 'N') { term.error('ENTER Y OR N'); return; }
+    if (conf === 'N') { navigateBack(); return; }
+
+    const typeCode = val('typeCode').trim();
+    if (!typeCode) { term.error('TYPE CODE IS REQUIRED'); return; }
+
+    term.status('PROCESSING ...');
+    let r;
+    if (isDelete) {
+      r = await api.delete(`/api/transaction-types/${typeCode}`);
+      if (r && r.status === 409) {
+        term.error(`CANNOT DELETE - ${r.data?.error || 'REFERENCED BY OTHER RECORDS'}`);
+        term.status(''); return;
+      }
+    } else if (isEdit) {
+      const desc = val('description').trim();
+      if (!desc) { term.error('DESCRIPTION IS REQUIRED'); term.status(''); return; }
+      r = await api.put(`/api/transaction-types/${typeCode}`, { description: desc });
+    } else {
+      const desc = val('description').trim();
+      if (!desc) { term.error('DESCRIPTION IS REQUIRED'); term.status(''); return; }
+      r = await api.post('/api/transaction-types', { typeCode, description: desc });
+      if (r && r.status === 409) { term.error('TYPE CODE ALREADY EXISTS'); term.status(''); return; }
+    }
+
+    if (!r) return;
+    const ok = isDelete ? r.status === 204 : r.status === 200 || r.status === 201;
+    if (ok) {
+      term.status(`TRANSACTION TYPE ${isDelete ? 'DELETED' : (isEdit ? 'UPDATED' : 'CREATED')} SUCCESSFULLY`);
+      term.error('');
+      setTimeout(() => navigate('tran-type-list', {}), 1200);
+    } else {
+      term.error(`ERROR - CODE ${r.status}`);
+      term.status('');
+    }
+  };
+}
+
+/* ── 32. CR00 — Transaction Reports (CORPT00C) ───────────── */
+function screenTxnReports(params) {
+  if (!token) { doNavigate('signin', {}); return; }
+
+  renderHeader('CR00', 'CORPT00C');
+  term.sep(4);
+  term.write(5, 27, 'Transaction Reports', 'yellow');
+  term.sep(6);
+
+  const today = new Date().toISOString().slice(0, 10).replace(/-/g, '/');
+  const weekAgo = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10).replace(/-/g, '/');
+
+  term.write(8,  12, 'From Date  (YYYY/MM/DD) :', 'turquoise');
+  term.input(8,  37, 10, 'from-date', { autofocus: true, value: weekAgo });
+
+  term.write(9,  12, 'To Date    (YYYY/MM/DD) :', 'turquoise');
+  term.input(9,  37, 10, 'to-date', { value: today });
+
+  term.write(11, 12, 'Account ID (optional)   :', 'turquoise');
+  term.input(11, 37, 11, 'acct-id', { upper: true });
+
+  term.write(13, 12, 'Format (J=JSON T=Text H=HTML) :', 'turquoise');
+  term.input(13, 43, 1, 'fmt', { upper: true, value: 'J' });
+
+  term.sep(15);
+  term.write(16, 22, 'Press ENTER to generate report', 'dim');
+  term.sep(17);
+
+  term.fkeys('ENTER=Generate   F3=Back');
+
+  handlers.submit = async () => {
+    const fromRaw = val('from-date').replace(/\//g, '-');
+    const toRaw   = val('to-date').replace(/\//g, '-');
+    const acctId  = val('acct-id').trim();
+    const fmtRaw  = val('fmt').toUpperCase();
+
+    if (!fromRaw) { term.error('FROM DATE IS REQUIRED'); return; }
+    if (!toRaw)   { term.error('TO DATE IS REQUIRED');   return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fromRaw)) { term.error('INVALID FROM DATE - USE YYYY/MM/DD'); return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(toRaw))   { term.error('INVALID TO DATE - USE YYYY/MM/DD');   return; }
+
+    const fmtMap = { J: 'json', T: 'text', H: 'html' };
+    const format = fmtMap[fmtRaw] || 'json';
+
+    let url = `/api/reports/transactions?from=${fromRaw}&to=${toRaw}&format=${format}`;
+    if (acctId) url += `&accountId=${acctId}`;
+
+    // For text/html: open in new browser tab (browser handles the download)
+    if (format === 'text' || format === 'html') {
+      term.status('OPENING REPORT IN NEW TAB ...');
+      const fullUrl = `/api/reports/transactions?from=${fromRaw}&to=${toRaw}&format=${format}${acctId ? `&accountId=${acctId}` : ''}`;
+      window.open(fullUrl, '_blank');
+      term.status(`REPORT OPENED IN NEW TAB`);
+      return;
+    }
+
+    term.status('GENERATING REPORT ...');
+    const r = await api.get(url);
+    if (!r) return;
+    if (r.status === 400) {
+      const msg = r.data?.message || r.data?.error || `CODE ${r.status}`;
+      term.error(`ERROR - ${msg}`);
+      term.status(''); return;
+    }
+    if (r.status !== 200) { term.error(`ERROR - CODE ${r.status}`); term.status(''); return; }
+
+    const d = r.data;
+    removeSpansOnLine(16); removeSpansOnLine(17); removeSpansOnLine(18);
+    removeSpansOnLine(19); removeSpansOnLine(20);
+    term.sep(17);
+    term.write(18, 12, `Records     :`, 'turquoise');
+    term.write(18, 26, String(d.count),                  'green');
+    term.write(19, 12, `Total Debits:`, 'turquoise');
+    term.write(19, 26, `$${d.totalDebit}`.padStart(15),  'green');
+    term.write(20, 12, `Total Credits:`, 'turquoise');
+    term.write(20, 27, `$${d.totalCredit}`.padStart(14), 'green');
+
+    term.status(`REPORT COMPLETE — ${d.count} RECORD(S)  ${fromRaw} TO ${toRaw}`);
+    term.error('');
+  };
 }
 
 /* ── Helpers ──────────────────────────────────────────────── */

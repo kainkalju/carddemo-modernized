@@ -17,6 +17,9 @@ const cards_1 = __importDefault(require("./api/routes/cards"));
 const transactions_1 = __importDefault(require("./api/routes/transactions"));
 const users_1 = __importDefault(require("./api/routes/users"));
 const authorizations_1 = __importDefault(require("./api/routes/authorizations"));
+const customers_1 = __importDefault(require("./api/routes/customers"));
+const transactionTypes_1 = __importDefault(require("./api/routes/transactionTypes"));
+const reports_1 = __importDefault(require("./api/routes/reports"));
 const swagger_1 = require("./docs/swagger");
 const rateLimit_1 = require("./api/middleware/rateLimit");
 const logger = (0, pino_1.default)({ level: process.env.LOG_LEVEL || 'info' });
@@ -42,18 +45,24 @@ app.use(express_1.default.static((0, path_1.join)(__dirname, '../public')));
 app.get('/api/docs.json', (_req, res) => res.json(swagger_1.swaggerSpec));
 app.use('/api/docs', swagger_ui_express_1.default.serve, swagger_ui_express_1.default.setup(swagger_1.swaggerSpec));
 // Routes (replaces CICS transaction definitions)
-// CC00 → POST /api/auth/login
-// CU00-CU03 → /api/users
-// CAVW/CAUP → /api/accounts
+// CC00        → POST /api/auth/login
+// CU00-CU03   → /api/users
+// CAVW/CAUP   → /api/accounts
 // CCLI/CCDL/CCUP → /api/cards
 // CT00/CT01/CT02 → /api/transactions
-// CPVS/CPVD → /api/authorizations (Phase 3)
+// CPVS/CPVD   → /api/authorizations
+// CVCUS01Y    → /api/customers        (Phase 6a)
+// CTLI/CTTU   → /api/transaction-types (Phase 7)
+// CR00/CBTRN03C → /api/reports        (Phase 6c)
 app.use('/api/auth', rateLimit_1.authLimiter, auth_1.default);
 app.use('/api/users', users_1.default);
 app.use('/api/accounts', accounts_1.default);
 app.use('/api/cards', cards_1.default);
 app.use('/api/transactions', transactions_1.default);
 app.use('/api/authorizations', authorizations_1.default);
+app.use('/api/customers', customers_1.default);
+app.use('/api/transaction-types', transactionTypes_1.default);
+app.use('/api/reports', reports_1.default);
 // 404 handler
 app.use((_req, res) => {
     res.status(404).json({ error: 'NOT_FOUND' });

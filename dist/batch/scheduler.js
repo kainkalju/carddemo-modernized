@@ -9,6 +9,7 @@ const transactionPosting_1 = require("./workers/transactionPosting");
 const interestCalculation_1 = require("./workers/interestCalculation");
 const statementGeneration_1 = require("./workers/statementGeneration");
 const authorizationPurge_1 = require("./workers/authorizationPurge");
+const transactionReport_1 = require("./workers/transactionReport");
 // Docker Compose equivalent of k8s/cronjobs.yaml
 // Combines BullMQ workers (job consumers) + node-cron (job producers)
 // Replaces Kubernetes CronJob resources for single-host / Compose deployments
@@ -31,6 +32,7 @@ const workers = [
     (0, interestCalculation_1.createInterestCalculationWorker)(redisOpts),
     (0, statementGeneration_1.createStatementGenerationWorker)(redisOpts),
     (0, authorizationPurge_1.createAuthorizationPurgeWorker)(redisOpts),
+    (0, transactionReport_1.createTransactionReportWorker)(redisOpts),
 ];
 console.log('[batch-scheduler] All workers started — listening for jobs');
 // ── Cron schedule (producers) ─────────────────────────────────────────────────

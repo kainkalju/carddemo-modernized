@@ -13,6 +13,9 @@ import cardRoutes            from './api/routes/cards';
 import transactionRoutes     from './api/routes/transactions';
 import userRoutes            from './api/routes/users';
 import authorizationRoutes   from './api/routes/authorizations';
+import customerRoutes        from './api/routes/customers';
+import transactionTypeRoutes from './api/routes/transactionTypes';
+import reportRoutes          from './api/routes/reports';
 import { swaggerSpec }       from './docs/swagger';
 import { globalLimiter, authLimiter } from './api/middleware/rateLimit';
 
@@ -49,18 +52,24 @@ app.get('/api/docs.json', (_req, res) => res.json(swaggerSpec));
 app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 
 // Routes (replaces CICS transaction definitions)
-// CC00 → POST /api/auth/login
-// CU00-CU03 → /api/users
-// CAVW/CAUP → /api/accounts
+// CC00        → POST /api/auth/login
+// CU00-CU03   → /api/users
+// CAVW/CAUP   → /api/accounts
 // CCLI/CCDL/CCUP → /api/cards
 // CT00/CT01/CT02 → /api/transactions
-// CPVS/CPVD → /api/authorizations (Phase 3)
-app.use('/api/auth',           authLimiter, authRoutes);
-app.use('/api/users',          userRoutes);
-app.use('/api/accounts',       accountRoutes);
-app.use('/api/cards',          cardRoutes);
-app.use('/api/transactions',   transactionRoutes);
-app.use('/api/authorizations', authorizationRoutes);
+// CPVS/CPVD   → /api/authorizations
+// CVCUS01Y    → /api/customers        (Phase 6a)
+// CTLI/CTTU   → /api/transaction-types (Phase 7)
+// CR00/CBTRN03C → /api/reports        (Phase 6c)
+app.use('/api/auth',              authLimiter, authRoutes);
+app.use('/api/users',             userRoutes);
+app.use('/api/accounts',          accountRoutes);
+app.use('/api/cards',             cardRoutes);
+app.use('/api/transactions',      transactionRoutes);
+app.use('/api/authorizations',    authorizationRoutes);
+app.use('/api/customers',         customerRoutes);
+app.use('/api/transaction-types', transactionTypeRoutes);
+app.use('/api/reports',           reportRoutes);
 
 // 404 handler
 app.use((_req, res) => {

@@ -17,6 +17,7 @@ import {
   createAuthorizationPurgeWorker,
   createAuthorizationPurgeQueue,
 } from './workers/authorizationPurge';
+import { createTransactionReportWorker } from './workers/transactionReport';
 
 // Docker Compose equivalent of k8s/cronjobs.yaml
 // Combines BullMQ workers (job consumers) + node-cron (job producers)
@@ -43,6 +44,7 @@ const workers = [
   createInterestCalculationWorker(redisOpts),
   createStatementGenerationWorker(redisOpts),
   createAuthorizationPurgeWorker(redisOpts),
+  createTransactionReportWorker(redisOpts),
 ];
 
 console.log('[batch-scheduler] All workers started — listening for jobs');
